@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Go4Fresh</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">
+                🍅 Go4Fresh 
+            </div>
+            <ul class="nav-menu">
+                <li><a href="dashboard.html" class="active">Dashboard</a></li>
+                <li><a href="products.html">Products</a></li>
+                <li><a href="orders.html">Orders</a></li>
+                <li><a href="profile.html">Profile</a></li>
+                <li><a href="#" id="logout-btn">Logout</a></li>
+            </ul>
+        </div>
+    </nav>
+    
+    <main>
+        <section class="hero">
+            <div class="hero-content">
+                <h1>Welcome back, <span id="user-name">User</span>!</h1>
+                <p>Your one-stop solution for premium quality fresh produce</p>
+            </div>
+        </section>
+        
+        <div class="stats-grid" style="max-width: 1200px; margin: 2rem auto; padding: 0 2rem;">
+            <div class="stat-card">
+                <div class="stat-icon">📦</div>
+                <div class="stat-value" id="total-orders">0</div>
+                <div class="stat-label">Total Orders</div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-icon">💰</div>
+                <div class="stat-value" id="total-spent">₹0</div>
+                <div class="stat-label">Total Spent</div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-icon">🔄</div>
+                <div class="stat-value" id="active-orders">0</div>
+                <div class="stat-label">Active Orders</div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-icon">⭐</div>
+                <div class="stat-value" id="member-since">2024</div>
+                <div class="stat-label">Member Since</div>
+            </div>
+        </div>
+        
+        <div style="max-width: 1200px; margin: 0 auto; padding: 0 2rem 4rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+                <h2>Recent Orders</h2>
+                <a href="orders.html" class="btn-secondary">View All Orders →</a>
+            </div>
+            <div class="orders-table-container" style="padding: 0;">
+                <table class="orders-table">
+                    <thead>
+                        <tr><th>Order ID</th><th>Items</th><th>Quantity</th><th>Total</th><th>Status</th><th>Date</th></tr>
+                    </thead>
+                    <tbody id="recent-orders"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+    
+    <script type="module">
+        import { getOrders, getCurrentUser, logout, showNotification } from './js/api.js';
+        
+        // Check authentication
+        const token = localStorage.getItem('token');
+        if (!token) {
+            window.location.href = '/login.html';
+        }
+        
+        // Load user data
+        async function loadUser() {
+            try {
+                const result = await getCurrentUser();
+                document.getElementById('user-name').textContent = result.user.name;
+                document.getElementById('member-since').textContent = new Date(result.user.createdAt).getFullYear();
+            } catch (error) {
+                if (error.message.includes('Not authorized')) {
+                    window.location.href = '/login.html';
+                }
+            }
+        }
+        
+        // Load dashboard stats
+        async function loadDashboard() {
+            try {
+                const orders = await getOrders();
+                const userOrders = orders.data;
+                
+                const totalOrders = userOrders.length;
+                const totalSpent = userOrders.reduce((sum, order) => sum + order.totalAmount, 0);
+                const activeOrders = userOrders.filter(order => order.status !== 'Delivered').length;
+                
+                document.getElementById('total-orders').textContent = totalOrders;
+                document.getElementById('total-spent').textContent = `₹${totalSpent.toLocaleString()}`;
+                document.getElementById('active-orders').textContent = activeOrders;
+                
+                // Display recent orders
+                const recentOrders = userOrders.slice(0, 5);
+                const tbody = document.getElementById('recent-orders');
+                tbody.innerHTML = recentOrders.map(order => `
+                    <tr>
+                        <td>${order.orderId}</td>
+                        <td>${order.items.map(item => item.productName).join(', ')}</td>
+                        <td>${order.totalQuantity}kg</td>
+                        <td>₹${order.totalAmount.toLocaleString()}</td>
+                        <td><span class="status-badge status-${order.status.toLowerCase()}">${order.status}</span></td>
+                        <td>${new Date(order.orderDate).toLocaleDateString()}</td>
+                    </tr>
+                `).join('');
+            } catch (error) {
+                showNotification(error.message, 'error');
+            }
+        }
+        
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            logout();
+        });
+        
+        loadUser();
+        loadDashboard();
+    </script>
+</body>
+</html>

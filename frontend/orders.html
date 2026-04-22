@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orders - Go4Fresh</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">
+                🍅 Go4Fresh <span>Wholesale</span>
+            </div>
+            <ul class="nav-menu">
+                <li><a href="dashboard.html">Dashboard</a></li>
+                <li><a href="products.html">Products</a></li>
+                <li><a href="orders.html" class="active">Orders</a></li>
+                <li><a href="profile.html">Profile</a></li>
+                <li><a href="#" id="logout-btn">Logout</a></li>
+            </ul>
+        </div>
+    </nav>
+    
+    <main>
+        <section class="hero">
+            <div class="hero-content">
+                <h1>Your Orders</h1>
+                <p>Track and manage all your bulk orders</p>
+            </div>
+        </section>
+        
+        <div style="max-width: 1200px; margin: 2rem auto; padding: 0 2rem;">
+            <div style="display: flex; gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap;">
+                <button class="btn-primary filter-status" data-status="all">All Orders</button>
+                <button class="btn-secondary filter-status" data-status="Pending">Pending</button>
+                <button class="btn-secondary filter-status" data-status="Processing">Processing</button>
+                <button class="btn-secondary filter-status" data-status="Shipped">Shipped</button>
+                <button class="btn-secondary filter-status" data-status="Delivered">Delivered</button>
+            </div>
+            
+            <div class="orders-table-container" style="padding: 0;">
+                <table class="orders-table">
+                    <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Items</th>
+                            <th>Quantity</th>
+                            <th>Total Amount</th>
+                            <th>Status</th>
+                            <th>Order Date</th>
+                            <th>Delivery Date</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="orders-list"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+    
+    <script type="module">
+        import { getOrders, updateOrderStatus, showNotification, logout } from './js/api.js';
+        
+        if (!localStorage.getItem('token')) {
+            window.location.href = '/login.html';
+        }
+        
+        let allOrders = [];
+        
+        async function loadOrders() {
+            try {
+                const result = await getOrders();
+                allOrders = result.data;
+                displayOrders('all');
+            } catch (error) {
+                showNotification(error.message, 'error');
+            }
+        }
+        
+        function displayOrders(status) {
+            let filtered = allOrders;
+            if (status !== 'all') {
+                filtered = allOrders.filter(order => order.status === status);
+            }
+            
+            const tbody = document.getElementById('orders-list');
+            tbody.innerHTML = filtered.map(order => `
+                <tr>
+                    <td><strong>${order.orderId}</strong></td>
+                    <td>${order.items.map(item => item.productName).join(', ')}</td>
+                    <td>${order.totalQuantity}kg</td>
+                    <td>₹${order.totalAmount.toLocaleString()}</td>
+                    <td>
+                        <select class="status-select" data-id="${order._id}" data-status="${order.status}" style="padding: 5px; border-radius: 5px;">
+                            <option value="Pending" ${order.status === 'Pending' ? 'selected' : ''}>Pending</option>
+                            <option value="Processing" ${order.status === 'Processing' ? 'selected' : ''}>Processing</option>
+                            <option value="Shipped" ${order.status === 'Shipped' ? 'selected' : ''}>Shipped</option>
+                            <option value="Delivered" ${order.status === 'Delivered' ? 'selected' : ''}>Delivered</option>
+                        </select>
+                    </td>
+                    <td>${new Date(order.orderDate).toLocaleDateString()}</td>
+                    <td>${order.deliveryDate ? new Date(order.deliveryDate).toLocaleDateString() : 'Not scheduled'}</td>
+                    <td>
+                        <button class="btn-primary view-details" data-id="${order._id}" style="padding: 5px 10px; font-size: 0.85rem;">View</button>
+                    </td>
+                </tr>
+            `).join('');
+            
+            // Add event listeners for status changes
+            document.querySelectorAll('.status-select').forEach(select => {
+                select.addEventListener('change', async (e) => {
+                    const orderId = select.dataset.id;
+                    const newStatus = select.value;
+                    try {
+                        await updateOrderStatus(orderId, newStatus);
+                        showNotification('Order status updated!', 'success');
+                        loadOrders();
+                    } catch (error) {
+                        showNotification(error.message, 'error');
+                    }
+                });
+            });
+            
+            // Add view details functionality
+            document.querySelectorAll('.view-details').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const order = allOrders.find(o => o._id === btn.dataset.id);
+                    alert(`Order Details:\n\nOrder ID: ${order.orderId}\nCustomer: ${order.customerName}\nItems: ${order.items.map(i => `${i.productName} (${i.quantity}kg)`).join('\n')}\nTotal: ₹${order.totalAmount.toLocaleString()}\nStatus: ${order.status}`);
+                });
+            });
+        }
+        
+        // Filter by status
+        document.querySelectorAll('.filter-status').forEach(btn => {
+            btn.addEventListener('click', () => {
+                displayOrders(btn.dataset.status);
+            });
+        });
+        
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            logout();
+        });
+        
+        loadOrders();
+    </script>
+</body>
+</html>

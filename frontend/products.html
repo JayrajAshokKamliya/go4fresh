@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products - Go4Fresh</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">
+                🍅 Go4Fresh <span>Wholesale</span>
+            </div>
+            <ul class="nav-menu">
+                <li><a href="dashboard.html">Dashboard</a></li>
+                <li><a href="products.html" class="active">Products</a></li>
+                <li><a href="orders.html">Orders</a></li>
+                <li><a href="profile.html">Profile</a></li>
+                <li><a href="#" id="logout-btn">Logout</a></li>
+            </ul>
+        </div>
+    </nav>
+    
+    <main>
+        <section class="hero">
+            <div class="hero-content">
+                <h1>Our Premium Products</h1>
+                <p>Fresh, organic, and directly sourced from farms</p>
+            </div>
+        </section>
+        
+        <div style="max-width: 1200px; margin: 2rem auto; padding: 0 2rem;">
+            <div style="display: flex; gap: 1rem; justify-content: center; margin-bottom: 2rem;">
+                <button class="btn-primary filter-btn" data-category="all">All Products</button>
+                <button class="btn-secondary filter-btn" data-category="vegetable">Vegetables</button>
+                <button class="btn-secondary filter-btn" data-category="fruit">Fruits</button>
+            </div>
+            
+            <div id="products-container" class="products-grid"></div>
+        </div>
+    </main>
+    
+ 
+    <div id="order-modal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Place Bulk Order</h2>
+            <form id="order-form">
+                <input type="hidden" id="product-id">
+                <div class="form-group">
+                    <label>Product</label>
+                    <input type="text" id="product-name" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Quantity (kg) *</label>
+                    <input type="number" id="quantity" min="100" required>
+                </div>
+                <div class="form-group">
+                    <label>Delivery Date</label>
+                    <input type="date" id="delivery-date">
+                </div>
+                <div class="form-group">
+                    <label>Special Instructions</label>
+                    <textarea id="notes" rows="3"></textarea>
+                </div>
+                <button type="submit" class="btn-primary">Place Order</button>
+            </form>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { getProducts, createOrder, showNotification, logout } from './js/api.js';
+        
+        // Check authentication
+        if (!localStorage.getItem('token')) {
+            window.location.href = '/login.html';
+        }
+        
+        let allProducts = [];
+        
+        async function loadProducts() {
+            try {
+                const result = await getProducts();
+                allProducts = result.data;
+                displayProducts('all');
+            } catch (error) {
+                showNotification(error.message, 'error');
+            }
+        }
+        
+        function displayProducts(category) {
+            const container = document.getElementById('products-container');
+            let filtered = allProducts;
+            
+            if (category !== 'all') {
+                filtered = allProducts.filter(p => p.category === category);
+            }
+            
+            container.innerHTML = filtered.map(product => `
+                <div class="product-card">
+                    <img src="${product.imageUrl}" alt="${product.name}" onerror="this.src='https://via.placeholder.com/300'">
+                    <div class="product-info">
+                        <h3 class="product-title">${product.name}</h3>
+                        <p>${product.description.substring(0, 100)}...</p>
+                        <div class="product-price">
+                            <span class="regular-price">₹${product.regularPrice}/kg</span>
+                            <span class="bulk-price">₹${product.bulkPrice}/kg</span>
+                        </div>
+                        <p style="color: #666; font-size: 0.9rem;">Min bulk: ${product.minBulkQuantity}kg</p>
+                        <button class="btn-primary" onclick="window.openOrderModal('${product._id}', '${product.name}', ${product.bulkPrice})" style="width: 100%; margin-top: 1rem;">
+                            Request Bulk Order
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        window.openOrderModal = (id, name, price) => {
+            document.getElementById('product-id').value = id;
+            document.getElementById('product-name').value = name;
+            document.getElementById('order-modal').style.display = 'block';
+            window.currentPrice = price;
+        };
+        
+        // Filter buttons
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                displayProducts(btn.dataset.category);
+            });
+        });
+        
+        // Order form submission
+        document.getElementById('order-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const user = JSON.parse(localStorage.getItem('user'));
+            const quantity = parseInt(document.getElementById('quantity').value);
+            const price = window.currentPrice;
+            
+            const orderData = {
+                customerName: user.name,
+                customerEmail: user.email,
+                customerPhone: user.phone,
+                companyName: user.companyName,
+                items: [{
+                    productName: document.getElementById('product-name').value,
+                    quantity: quantity,
+                    price: price,
+                    total: quantity * price
+                }],
+                totalQuantity: quantity,
+                totalAmount: quantity * price,
+                deliveryDate: document.getElementById('delivery-date').value || null,
+                notes: document.getElementById('notes').value
+            };
+            
+            try {
+                await createOrder(orderData);
+                showNotification('Order placed successfully!', 'success');
+                document.getElementById('order-modal').style.display = 'none';
+                document.getElementById('order-form').reset();
+            } catch (error) {
+                showNotification(error.message, 'error');
+            }
+        });
+        
+        // Close modal
+        document.querySelector('.close').addEventListener('click', () => {
+            document.getElementById('order-modal').style.display = 'none';
+        });
+        
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            logout();
+        });
+        
+        loadProducts();
+    </script>
+</body>
+</html>
